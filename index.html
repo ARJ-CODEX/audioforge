@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; media-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioForge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <button id="backBtn" class="btn ghost small" aria-label="Go back to the previous view" disabled>← Back</button>
+  <img src="icon-192.png" alt="" class="logo">
+  <div class="titles"><h1>AudioForge</h1><p id="subtitle">Ubuntu audio control by A.R.J</p></div>
+  <div class="top-actions">
+    <button id="refreshBtn" class="btn ghost">Refresh</button>
+    <button id="pauseBtn" class="btn ghost" aria-pressed="false">Pause</button>
+    <span id="liveDot" class="live" role="status" aria-label="Live sampling"></span>
+  </div>
+</header>
+
+<nav id="drawer" class="drawer" aria-label="Main navigation" hidden>
+  <div class="drawer-head"><span>AudioForge</span>
+    <button id="drawerClose" class="icon-btn" aria-label="Close navigation menu">✕</button></div>
+  <button class="nav-item" data-view="overview">Overview</button>
+  <button class="nav-item" data-view="devices">Devices</button>
+  <button class="nav-item" data-view="streams">App Streams</button>
+  <button class="nav-item" data-view="cards">Cards</button>
+  <button class="nav-item" data-view="test">Speaker &amp; Mic Test</button>
+  <button class="nav-item" data-view="guide">Guide</button>
+  <button class="nav-item" data-view="settings">Settings</button>
+  <button class="nav-item" data-view="pro">Pro &amp; Sponsor</button>
+  <p class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span></p>
+</nav>
+<div id="scrim" class="scrim" hidden></div>
+
+<main id="main" tabindex="-1">
+  <div id="unavailable" class="panel alert-panel" hidden>
+    <h2>Audio server unavailable</h2>
+    <p id="unavailableMsg"></p>
+    <p class="muted">AudioForge reads and changes audio only through pactl, which drives both
+      PipeWire and PulseAudio. If pactl is missing or the server does not answer, AudioForge
+      fails closed: it shows this message and changes nothing.</p>
+    <button class="btn primary" id="retryBtn">Try again</button>
+  </div>
+
+  <section id="view-overview" class="view">
+    <div class="cards" id="statCards"></div>
+    <div class="panel">
+      <div class="panel-head"><h2>Default devices</h2>
+        <div class="row-gap">
+          <button class="btn ghost small" id="exportText">Export report (text)</button>
+          <button class="btn ghost small" id="exportJson">Export report (JSON)</button>
+        </div></div>
+      <div id="defaultSummary"><p class="muted">Loading…</p></div>
+      <p class="muted small">Every change in AudioForge is previewed first and applied only after
+        you confirm. Volume is bounded to 0–100%; AudioForge never over-amplifies.</p>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>Output devices</h2><div id="sinkSummary"><p class="muted">Loading…</p></div>
+        <button class="btn ghost small" data-goto="devices">All devices</button></div>
+      <div class="panel"><h2>Application streams</h2><div id="streamSummary"><p class="muted">Loading…</p></div>
+        <button class="btn ghost small" data-goto="streams">All app streams</button></div>
+    </div>
+    <p class="muted small" id="sysLine"></p>
+  </section>
+
+  <section id="view-devices" class="view" hidden>
+    <div class="panel"><div class="panel-head"><h2>Output devices (sinks)</h2>
+      <span class="muted" id="sinkCount"></span></div>
+      <div id="sinkList"><p class="muted">Loading…</p></div></div>
+    <div class="panel"><div class="panel-head"><h2>Input devices (sources)</h2>
+      <span class="muted" id="sourceCount"></span></div>
+      <div id="sourceList"><p class="muted">Loading…</p></div>
+      <p class="muted small">Monitor sources (loopbacks of an output) are hidden unless enabled
+        in Settings.</p></div>
+  </section>
+
+  <section id="view-streams" class="view" hidden>
+    <div class="panel"><div class="panel-head"><h2>Application streams</h2>
+      <span class="muted" id="streamCount"></span></div>
+      <p class="muted small">Each playing application appears here as a sink input with its own
+        volume and mute. Changes use the same preview-and-confirm flow as devices.</p>
+      <div id="streamList"><p class="muted">Loading…</p></div></div>
+  </section>
+
+  <section id="view-cards" class="view" hidden>
+    <div class="panel"><div class="panel-head"><h2>Sound cards</h2>
+      <span class="muted" id="cardCount"></span></div>
+      <div id="cardList"><p class="muted">Loading…</p></div>
+      <p class="muted small">Card profiles and ports are shown read-only in this release; choose
+        devices and defaults in Devices instead.</p></div>
+  </section>
+
+  <section id="view-test" class="view" hidden>
+    <div class="panel"><h2>Speaker test</h2>
+      <p class="muted small">Plays a generated sine tone through your default output for three
+        seconds. Gain is hard-capped at 15% so a test tone can never blast. Nothing is played
+        until you press Play tone.</p>
+      <div class="row-gap wrap">
+        <label>Frequency
+          <select id="toneFreq" aria-label="Tone frequency">
+            <option value="220">220 Hz</option>
+            <option value="440" selected>440 Hz</option>
+            <option value="880">880 Hz</option>
+            <option value="1000">1000 Hz</option>
+            <option value="4000">4000 Hz</option>
+          </select></label>
+        <label>Channel
+          <select id="toneChannel" aria-label="Tone channel">
+            <option value="both" selected>Both</option>
+            <option value="left">Left only</option>
+            <option value="right">Right only</option>
+          </select></label>
+        <button class="btn primary" id="tonePlay">Play tone</button>
+        <button class="btn danger" id="toneStop" disabled>Stop tone</button>
+      </div>
+      <p id="toneMsg" role="status"></p>
+    </div>
+    <div class="panel"><h2>Microphone test</h2>
+      <p class="muted small">Shows a live level meter from your microphone. The microphone is
+        requested only when you press Start microphone test, the audio stays on this device,
+        and no recording is saved. Press Stop to release the microphone immediately.</p>
+      <div class="row-gap wrap">
+        <button class="btn primary" id="micStart">Start microphone test</button>
+        <button class="btn danger" id="micStop" disabled>Stop microphone test</button>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="micBar"></i></div>
+      <p id="micMsg" role="status">Microphone is off.</p>
+      <p class="muted small" id="micPeak"></p>
+    </div>
+  </section>
+
+  <section id="view-guide" class="view" hidden>
+    <div class="panel"><h2>Guide</h2><div id="guideBody"></div></div>
+  </section>
+
+  <section id="view-settings" class="view" hidden>
+    <div class="panel"><h2>Settings</h2>
+      <label class="check block"><input type="checkbox" id="optMotion"> Reduce motion</label>
+      <label class="check block"><input type="checkbox" id="optMonitors"> Show monitor sources</label>
+      <label class="check block"><input type="checkbox" id="optAutoRefresh"> Refresh automatically every 5 seconds</label>
+      <label class="block">Speaker test volume (1–15%, hard-capped)
+        <input type="number" id="optToneVolume" min="1" max="15" step="1" aria-label="Speaker test volume percent"></label>
+      <p class="muted small">Settings are stored only on this device. AudioForge works fully
+        offline and sends no data anywhere.</p>
+      <button class="btn primary" id="saveSettings">Save settings</button>
+      <span id="settingsMsg" role="status"></span></div>
+  </section>
+
+  <section id="view-pro" class="view" hidden>
+    <div class="panel"><h2>Pro &amp; Sponsor</h2>
+      <p>AudioForge is fully usable in this release. A Pro tier and sponsorship path are planned
+        architecture only: there is no checkout, no wallet address, and nothing to pay here yet.</p>
+      <p class="muted">When A.R.J publishes official Pro or sponsor details, they will appear in an
+        update and in the project repository. Do not send payment to any address claiming to
+        represent AudioForge unless it is published there.</p>
+      <button class="btn ghost" id="githubBtn">Open A.R.J on GitHub</button></div>
+  </section>
+</main>
+
+<div id="modalWrap" class="modal-wrap" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">Confirm change</h2>
+    <p id="modalSummary"></p>
+    <p class="muted small" id="modalDetail"></p>
+    <div class="row-gap end">
+      <button class="btn ghost" id="modalCancel">Cancel</button>
+      <button class="btn primary" id="modalConfirm">Apply change</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
