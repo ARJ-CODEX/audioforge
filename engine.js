@@ -20,30 +20,62 @@ const MAX_PLANS = 32;
 function createEngine({ runImpl = null, pactlPath = 'pactl', now = Date.now } = {}) {
   const children = new Set();
   const plans = new Map(); // token -> {action, summary, from, expiresAt}
+  let mutating = false; // main-process single-active-job claim
 
+  /* Kill the child's whole process group (spawned detached, so it leads
+     its own group): killing only the direct child would leave
+     grandchildren orphaned and holding the output pipes. */
+  function killGroup(child, signal) {
+    if (!child || child.pid == null) return;
+    try { process.kill(-child.pid, signal); return; } catch { /* no group */ }
+    try { child.kill(signal); } catch { /* already gone */ }
+  }
+
+  /* Settles on 'exit' (with a short drain grace), not only on 'close': a
+     grandchild inheriting the pipes must not hang the wrapper after the
+     direct child is gone. Timeout terminates the whole process group
+     (SIGTERM, then SIGKILL, then a hard settle). */
   function defaultRun(args, { timeoutMs = 8000 } = {}) {
     return new Promise(resolve => {
       let out = '', err = '', done = false, child = null, timedOut = false;
+      let killTimer = null, hardTimer = null, drainTimer = null;
+      function finish(code, e, spawnError) {
+        if (done) return; done = true;
+        clearTimeout(timer); clearTimeout(killTimer);
+        clearTimeout(hardTimer); clearTimeout(drainTimer);
+        if (child) {
+          children.delete(child);
+          killGroup(child, 'SIGKILL'); // no orphaned grandchildren
+          try { child.stdout.destroy(); } catch { /* gone */ }
+          try { child.stderr.destroy(); } catch { /* gone */ }
+        }
+        resolve({ code, out, err: e || err, timedOut, spawnError: spawnError || null });
+      }
+      function terminate() {
+        killGroup(child, 'SIGTERM');
+        clearTimeout(killTimer); clearTimeout(hardTimer);
+        killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), 800);
+        hardTimer = setTimeout(() => finish(-1), 2000);
+      }
       try {
-        child = spawn(pactlPath, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+        child = spawn(pactlPath, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false, detached: true });
       } catch (e) { return resolve({ code: -1, out, err: String(e && e.message || e), timedOut, spawnError: e }); }
       children.add(child);
-      const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGKILL'); } catch {} }, timeoutMs);
+      const timer = setTimeout(() => { timedOut = true; terminate(); }, timeoutMs);
       child.stdout.on('data', d => { if (out.length < OUTPUT_CAP) out += d; });
       child.stderr.on('data', d => { if (err.length < 100_000) err += d; });
       child.on('error', e => finish(-1, String(e && e.message || e), e));
+      child.on('exit', code => {
+        killGroup(child, 'SIGKILL'); // leader gone: reap pipe-holding grandchildren
+        drainTimer = setTimeout(() => finish(code == null ? -1 : code), 75);
+      });
       child.on('close', code => finish(code == null ? -1 : code));
-      function finish(code, e, spawnError) {
-        if (done) return; done = true;
-        clearTimeout(timer); children.delete(child);
-        resolve({ code, out, err: e || err, timedOut, spawnError: spawnError || null });
-      }
     });
   }
   const run = runImpl || defaultRun;
 
   function killAllChildren() {
-    for (const c of children) { try { c.kill('SIGKILL'); } catch {} }
+    for (const c of children) killGroup(c, 'SIGKILL');
     children.clear();
     plans.clear();
   }
@@ -72,12 +104,24 @@ function createEngine({ runImpl = null, pactlPath = 'pactl', now = Date.now } = 
       if (r.code !== 0) { warnings.push(`Could not list ${label}: ${core.cleanText(r.err, 160) || 'pactl error'}`); return ''; }
       return r.out;
     };
+    const texts = { sinks: grab(sinksR, 'sinks'), sources: grab(sourcesR, 'sources'),
+      cards: grab(cardsR, 'cards'), sinkInputs: grab(inputsR, 'sink inputs') };
+    const totals = core.blockCounts(texts);
+    const truncated = {
+      sinks: totals.sinks > core.MAX_DEVICES, sources: totals.sources > core.MAX_DEVICES,
+      cards: totals.cards > core.MAX_CARDS, sinkInputs: totals.sinkInputs > core.MAX_STREAMS,
+    };
+    for (const [label, key, cap] of [['sinks', 'sinks', core.MAX_DEVICES],
+      ['sources', 'sources', core.MAX_DEVICES], ['cards', 'cards', core.MAX_CARDS],
+      ['application streams', 'sinkInputs', core.MAX_STREAMS]]) {
+      if (truncated[key]) warnings.push(`${label} list truncated: showing first ${cap} of ${totals[key]}.`);
+    }
     return {
-      at, available: true, error: null, warnings, server,
-      sinks: core.parseSinks(grab(sinksR, 'sinks'), server.defaultSink),
-      sources: core.parseSources(grab(sourcesR, 'sources'), server.defaultSource),
-      cards: core.parseCards(grab(cardsR, 'cards')),
-      sinkInputs: core.parseSinkInputs(grab(inputsR, 'sink inputs')),
+      at, available: true, error: null, warnings, server, truncated, totals,
+      sinks: core.parseSinks(texts.sinks, server.defaultSink),
+      sources: core.parseSources(texts.sources, server.defaultSource),
+      cards: core.parseCards(texts.cards),
+      sinkInputs: core.parseSinkInputs(texts.sinkInputs),
     };
   }
 
@@ -136,6 +180,16 @@ function createEngine({ runImpl = null, pactlPath = 'pactl', now = Date.now } = 
   /* Step 2: confirm. Single-use token, expiry, and a staleness re-check
      against a fresh snapshot before exactly one pactl command runs. */
   async function confirmPlan(token) {
+    // Claim synchronously before consuming the token: busy refusal keeps
+    // the preview usable; concurrent confirms cannot both pass the
+    // staleness check against the same starting value.
+    if (mutating) return { ok: false, busy: true,
+      error: 'Another audio change is in progress. Wait for it to finish, then confirm again (your preview is kept).' };
+    mutating = true;
+    try { return await confirmPlanInner(token); }
+    finally { mutating = false; }
+  }
+  async function confirmPlanInner(token) {
     if (typeof token !== 'string' || !/^[0-9a-f]{48}$/.test(token)) {
       return { ok: false, error: 'Invalid confirmation token. Preview the change again.' };
     }
@@ -159,11 +213,20 @@ function createEngine({ runImpl = null, pactlPath = 'pactl', now = Date.now } = 
     if (r.code !== 0) {
       return { ok: false, error: `pactl refused the change: ${core.cleanText(r.err, 200) || 'unknown error'}` };
     }
-    return { ok: true, summary: plan.summary, snapshot: await snapshot() };
+    const after = await snapshot();
+    const targetAfter = after.available ? findTarget(after, plan.action) : null;
+    const intended = plan.action.type === 'set-volume' ? plan.action.volume
+      : plan.action.type === 'set-mute' ? plan.action.mute : plan.action.name;
+    const actual = targetAfter ? currentValue(after, plan.action, targetAfter) : null;
+    if (!targetAfter || actual !== intended) {
+      return { ok: false, verified: false, summary: plan.summary, snapshot: after,
+        error: `pactl reported success but read-back shows ${actual === null ? 'unknown' : actual} instead of ${intended}. Refresh and check before trying again.` };
+    }
+    return { ok: true, verified: true, summary: plan.summary, snapshot: after };
   }
 
   return { snapshot, createPlan, confirmPlan, cancelPlan, killAllChildren, activeChildCount,
-    buildReport: core.buildReport, _plans: plans };
+    buildReport: core.buildReport, _plans: plans, _run: defaultRun };
 }
 
 const engine = createEngine();

@@ -76,3 +76,54 @@ Owner: A.R.J. Recorded during the 1.0.0 build and reused in later apps.
   and `tar` died when it filled. Rebuilding the deb with `TMPDIR` inside
   the workspace fixed it. Set a workspace `TMPDIR` for electron-builder
   whenever other builds may be running.
+
+## Back/close law (2026-12-17, 1.0.1)
+
+- Root window close previously exited silently. The main process now intercepts `close` (`preventDefault`), asks the renderer for unsaved/running state via `window.__arjCloseState()`, merges main-process state, and shows a native Stay/Exit dialog with Stay as default/cancel. At-risk state for AudioForge: volume sliders you changed but have not applied — manual Refresh also asks before discarding them.
+- Cleanup (child processes, timers, auto-revert/restore where applicable) runs only after Exit is confirmed; a second close attempt while the dialog is open is ignored, and a renderer that does not answer within 1.5 s still gets the plain Stay/Exit prompt.
+- Lesson: never let `before-quit` cleanup double as the exit prompt — by then the window is already gone and the user had no choice. Prompt first, clean up second.
+
+## Similar-bugs audit (2026-12-17, GameBoostForge MiniMax patterns)
+
+- Spawn wrapper: the pactl runner settled only on `close`, so a
+  grandchild inheriting the pipes could hang it after pactl exited, and
+  the timeout/kill paths only signalled the direct child. Fix: `spawn`
+  detached in its own process group, settle on `exit` with a short drain
+  grace, terminate the whole group (SIGTERM, SIGKILL, hard settle) on
+  timeout/quit, and reap leftover group members on exit. Real
+  grandchild-pipe, stubborn-timeout, and kill-all tests added.
+- CSP bars were already correct: volume and microphone bar widths are
+  CSSOM assignments, which `style-src 'self'` allows; a regression test
+  now bans inline style attributes so this cannot regress.
+- Atomic settings write used a fixed `.tmp` path that a planted symlink
+  could redirect; it now uses a unique tmp name opened with `wx`.
+- Checked and absent: no crash-recovery journal exists to overwrite
+  (plans are in-memory, single-use, expiring, staleness-rechecked); no
+  auto-restore/revert timer (auto-refresh is a repeating interval that
+  retries, not a one-shot); no renderer-supplied file path (export is
+  dialog-only, kind is an enum); no first-item-only read-back (confirm
+  returns a full fresh snapshot of every sink/source/stream).
+
+- **Overflow audit 2026-12-17:** `.muted`/`.small` text (sample/channel line, stream media name, active profile) had no `overflow-wrap`, so long unbroken device/profile tokens overflowed devices/streams/cards at 800px and below. Fix: appended overflow guard to
+  `style.css` (`overflow-wrap:anywhere` on headings/card values/muted text/kv
+  labels, `word-break:normal` on card values, wrapping pills, `min-width:0`
+  / `min-width:min(220px,100%)` on flex/grid children, `max-width:100%` on
+  gauge name/media/controls). Regression: `tools/ui-smoke.js` now audits every
+  view at 800x600, 1024x768 and 1280x800 at default root font and root
+  font-size 22px with hostile long unbroken names/numbers in
+  `tools/ui-stub-preload.js`, asserting document scrollWidth, visible element
+  bounding boxes inside the viewport, text containers not overflowing
+  (ellipsis/scroll wrappers allowed), and big numbers/gauges inside their
+  cards; failures save screenshots to
+  `~/workspace/desktop-overflow-audit-2026-12-17-shots/<app>/`. Also: xvfb
+  `setSize` races (renderer briefly at innerWidth 0) caused false overflow
+  failures; the smoke now polls `innerWidth` before measuring.
+
+- **Permanent-test audit group D 2026-12-17:** no main-process claim
+  (concurrent confirms could both pass the staleness check), confirm
+  returned a snapshot but never verified the intended value, device/stream
+  caps were silent, and 5s auto-refresh rebuilt interactive lists under
+  keyboard focus. Fix: claim before token consumption, read-back verify
+  intended volume/mute/default, truncated/totals + warnings, signature
+  guard + focus-in-lists auto-refresh skip. Regression:
+  `tests/permanent-audit.test.mjs`. Real PipeWire/PulseAudio untested.

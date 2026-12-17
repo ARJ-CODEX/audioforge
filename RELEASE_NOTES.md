@@ -1,3 +1,18 @@
+# AudioForge 1.0.1 — Release Notes
+
+Release date: December 17, 2026
+Owner and author: A.R.J
+
+Back/close law update: closing the window now asks Stay/Exit first (Stay is the default), with stronger wording naming anything unsaved or still running (volume sliders you changed but have not applied — manual Refresh also asks before discarding them). Cleanup runs only after Exit is confirmed, so no zombie or orphaned processes are left behind. Internal navigation stays immediate unless unsaved data or a running operation would be affected.
+
+Hardening in this build: pactl commands now run in their own process group and are terminated as a group on timeout or exit, so no helper process can hang or outlive the app; the settings file write can no longer be redirected through a planted symlink.
+
+Permanent-test audit: audio changes now run one at a time in the main process and are verified by read-back, device/stream caps report truncation, and auto-refresh no longer rebuilds controls under keyboard focus.
+
+Assets: `AudioForge-1.0.1-linux-x86_64.AppImage`, `AudioForge-1.0.1-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
 # AudioForge 1.0.0 Release Notes
 
 Owner: A.R.J. First Linux release.

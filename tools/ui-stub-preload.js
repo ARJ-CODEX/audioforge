@@ -4,6 +4,7 @@
    plan flow mirrors the real preview/confirm contract in memory. */
 const { contextBridge } = require('electron');
 const hostile = '<script>alert(1)</script>';
+const LONG = 'X'.repeat(90); // overflow-audit hostile unbroken token
 const SINK = 'alsa_output.pci-0000_00_1f.3.analog-stereo';
 const BT = 'bluez_output.AA_BB_CC_DD_EE_FF.1';
 const SOURCE = 'alsa_input.pci-0000_00_1f.3.analog-stereo';
@@ -11,11 +12,11 @@ const SOURCE = 'alsa_input.pci-0000_00_1f.3.analog-stereo';
 const state = {
   defaultSink: SINK, defaultSource: SOURCE,
   sinks: [
-    { kind: 'sink', index: 52, name: SINK, controllable: true, description: 'Built-in Audio Analog Stereo',
+    { kind: 'sink', index: 52, name: SINK, controllable: true, description: 'Built-in Audio Analog Stereo ' + LONG,
       state: 'RUNNING', mute: false, volumePercent: 65, channels: [],
       sampleSpec: { format: 's16le', channels: 2, sampleRateHz: 48000, raw: 's16le 2ch 48000Hz' },
-      channelMap: 'front-left,front-right', activePort: 'analog-output-speaker', isMonitor: false },
-    { kind: 'sink', index: 53, name: BT, controllable: true, description: 'Headphones ' + hostile,
+      channelMap: 'front-left,front-right,' + LONG, activePort: 'analog-output-speaker-' + LONG, isMonitor: false },
+    { kind: 'sink', index: 53, name: BT, controllable: true, description: 'Headphones ' + hostile + ' ' + LONG,
       state: 'SUSPENDED', mute: true, volumePercent: 40, channels: [],
       sampleSpec: { format: 's16le', channels: 2, sampleRateHz: 44100, raw: 's16le 2ch 44100Hz' },
       channelMap: 'front-left,front-right', activePort: null, isMonitor: false },
@@ -23,7 +24,7 @@ const state = {
   sources: [
     { kind: 'source', index: 51, name: SOURCE, controllable: true, description: 'Built-in Microphone',
       state: 'RUNNING', mute: false, volumePercent: 80, channels: [],
-      sampleSpec: { format: 's16le', channels: 2, sampleRateHz: 48000, raw: 's16le 2ch 48000Hz' },
+      sampleSpec: { format: 's16le', channels: 128, sampleRateHz: 768000, raw: 's16le 128ch 768000Hz' },
       channelMap: 'front-left,front-right', activePort: 'analog-input-internal-mic', isMonitor: false },
     { kind: 'source', index: 52, name: SINK + '.monitor', controllable: true,
       description: 'Monitor of Built-in Audio', state: 'IDLE', mute: false, volumePercent: 100, channels: [],
@@ -31,23 +32,23 @@ const state = {
       channelMap: 'front-left,front-right', activePort: null, isMonitor: true },
   ],
   sinkInputs: [
-    { kind: 'sink-input', index: 101, controllable: true, appName: 'Music Player ' + hostile,
-      mediaName: 'Song One', processId: 4242, sinkIndex: 52, mute: false, corked: false,
+    { kind: 'sink-input', index: 101, controllable: true, appName: 'Music Player ' + hostile + ' ' + LONG,
+      mediaName: 'Song One ' + LONG, processId: 123456789, sinkIndex: 52, mute: false, corked: false,
       volumePercent: 75, channels: [],
       sampleSpec: { format: 'float32le', channels: 2, sampleRateHz: 48000, raw: 'float32le 2ch 48000Hz' } },
   ],
   cards: [
-    { index: 50, name: 'alsa_card.pci-0000_00_1f.3', description: 'Built-in Audio',
-      driver: 'module-alsa-card.c', activeProfile: 'output:analog-stereo+input:analog-stereo',
+    { index: 123456, name: 'alsa_card.pci-0000_00_1f.3.' + LONG, description: 'Built-in Audio ' + LONG,
+      driver: 'module-alsa-card.c', activeProfile: 'output:analog-stereo+input:analog-stereo+' + LONG,
       profiles: [{ name: 'output:analog-stereo+input:analog-stereo', description: 'Analog Stereo Duplex',
-        sinks: 1, sources: 1, priority: 6565, available: true }],
-      ports: [{ name: 'analog-output-speaker', description: 'Speakers', type: 'Speaker', priority: 10000, available: true }] },
+        sinks: 1, sources: 1, priority: 123456789, available: true }],
+      ports: [{ name: 'analog-output-speaker-' + LONG, description: 'Speakers ' + LONG, type: 'Speaker', priority: 123456789, available: true }] },
   ],
 };
 function snapshot() {
   return {
     at: Date.now(), available: true, error: null, warnings: [],
-    server: { serverName: 'PulseAudio (on PipeWire 1.0.5)', serverVersion: '15.0.0',
+    server: { serverName: 'PulseAudio (on PipeWire 1.0.5) ' + LONG, serverVersion: '15.0.0-' + LONG,
       defaultSink: state.defaultSink, defaultSource: state.defaultSource,
       defaultSampleSpec: { format: 's16le', channels: 2, sampleRateHz: 48000, raw: 's16le 2ch 48000Hz' } },
     sinks: state.sinks.map(d => ({ ...d, isDefault: d.name === state.defaultSink })),

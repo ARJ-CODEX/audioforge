@@ -305,7 +305,7 @@ function levelFromSamples(samples) {
 /* ---------- Report ---------- */
 function buildReport(snapshot) {
   return {
-    app: 'AudioForge', version: '1.0.0', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
+    app: 'AudioForge', version: '1.0.1', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
     available: !!snapshot.available,
     error: snapshot.error || null,
     server: snapshot.server || null,
@@ -340,8 +340,17 @@ function buildReportText(report) {
   return lines.join('\n') + '\n';
 }
 
+function blockCounts(texts) {
+  const count = (text, re) => splitBlocks(text || '', re).length;
+  return {
+    sinks: count(texts.sinks, /^Sink #(\d+)\s*$/),
+    sources: count(texts.sources, /^Source #(\d+)\s*$/),
+    sinkInputs: count(texts.sinkInputs, /^Sink Input #(\d+)\s*$/),
+    cards: count(texts.cards, /^Card #(\d+)\s*$/),
+  };
+}
 module.exports = {
-  MAX_DEVICES, MAX_STREAMS, MAX_CARDS, clamp, cleanText, isDeviceName, isStreamId,
+  MAX_DEVICES, MAX_STREAMS, MAX_CARDS, blockCounts, clamp, cleanText, isDeviceName, isStreamId,
   parseSampleSpec, formatSampleRate, parseVolumeLine, parsePactlInfo,
   parseSinks, parseSources, parseSinkInputs, parseCards,
   validateAction, actionArgs, describeAction, validateSettings,

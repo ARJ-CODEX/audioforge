@@ -1,6 +1,6 @@
 # AudioForge Guide
 
-Owner: A.R.J. AudioForge 1.0.0 for Linux x86_64 (AppImage and deb,
+Owner: A.R.J. AudioForge 1.0.1 for Linux x86_64 (AppImage and deb,
 unsigned). English (en-US) throughout.
 
 ## Setup
@@ -102,3 +102,7 @@ This release is fully usable. A Pro tier and sponsorship path are
 planned architecture only: no checkout and no wallet address exist yet.
 Only trust Pro or sponsor details published by A.R.J in the project
 repository.
+
+## Closing the app
+
+Closing AudioForge always asks first: choose Stay to keep using the app, or Exit to close it. If something could be lost or interrupted — for example volume sliders you changed but have not applied — manual Refresh also asks before discarding them — the dialog says exactly what will happen before you decide. Stay is the safe default. Cleanup runs only after you confirm Exit, so no helper processes, timers, or half-finished operations are left behind. Moving between views inside the app stays immediate unless unsaved data or a running operation would be affected.

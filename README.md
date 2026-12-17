@@ -67,3 +67,18 @@ See [GUIDE.md](GUIDE.md) for the user guide and
 
 Proprietary A.R.J license. See [LICENSE](LICENSE). Copyright (c) A.R.J.
 All rights reserved.
+
+## Download
+
+AudioForge 1.0.1 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+A.R.J at https://github.com/ARJ-CODEX/audioforge/releases — download the
+`AudioForge-1.0.1-linux-x86_64.AppImage` or `AudioForge-1.0.1-linux-amd64.deb` asset
+and verify it against the release `SHA256SUMS` file before running.
+
+## Closing the app
+
+Closing the AudioForge window always asks first: choose **Stay** to keep using
+the app, or **Exit** to close it. Stay is the safe default. If unsaved data
+or a running operation could be affected, the dialog says exactly what will
+happen before you decide, and cleanup runs only after you confirm Exit, so
+no helper processes or timers are left behind.

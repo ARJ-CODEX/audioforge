@@ -76,6 +76,16 @@ async function requestPlan(action) {
   $('#modalConfirm').focus();
 }
 async function confirmPending() {
+  if (arjRefreshDiscardResolve) {
+    const resolve = arjRefreshDiscardResolve; arjRefreshDiscardResolve = null;
+    $('#modalWrap').hidden = true;
+    $('#modalTitle').textContent = 'Confirm change';
+    $('#modalCancel').textContent = 'Cancel';
+    $('#modalConfirm').textContent = 'Apply change';
+    if (pendingPlan) { try { await api.planCancel(pendingPlan.token); } catch {} pendingPlan = null; }
+    resolve(true);
+    return;
+  }
   if (!pendingPlan) return;
   const token = pendingPlan.token;
   pendingPlan = null;
@@ -93,6 +103,15 @@ async function confirmPending() {
   }
 }
 async function cancelPending() {
+  if (arjRefreshDiscardResolve) {
+    const resolve = arjRefreshDiscardResolve; arjRefreshDiscardResolve = null;
+    $('#modalWrap').hidden = true;
+    $('#modalTitle').textContent = 'Confirm change';
+    $('#modalCancel').textContent = 'Cancel';
+    $('#modalConfirm').textContent = 'Apply change';
+    resolve(false);
+    return;
+  }
   if (pendingPlan) { try { await api.planCancel(pendingPlan.token); } catch {} }
   pendingPlan = null;
   $('#modalWrap').hidden = true;
@@ -307,6 +326,13 @@ function render() {
     : '';
   if (snap && snap.available) $('#sourceNote').textContent = server.serverName || 'pactl';
 
+  // Focus preservation: signature-guard the interactive lists. An
+  // unchanged snapshot must not rebuild sliders/buttons under the user's
+  // keyboard focus on every auto-refresh tick.
+  const listSignature = JSON.stringify([sinks, visibleSources, streams, cards,
+    settings.showMonitorSources]);
+  if (listSignature === render._listSignature) return;
+  render._listSignature = listSignature;
   dirtySliders = 0;
   const sinkList = $('#sinkList');
   sinkList.replaceChildren(...(sinks.length ? sinks.map(deviceCard) : [el('p', 'muted', 'No output devices found.')]));
@@ -337,8 +363,13 @@ function scheduleRefresh() {
   clearInterval(refreshTimer);
   if (!settings.autoRefresh || paused) return;
   refreshTimer = setInterval(() => {
-    // Never yank controls away mid-edit or while a preview is open.
-    if (!pendingPlan && dirtySliders === 0 && !document.hidden) refresh();
+    // Never yank controls away mid-edit, while a preview is open, or
+    // while keyboard focus sits inside the interactive device lists.
+    const ae = document.activeElement;
+    const focusInLists = ae && ae !== document.body &&
+      ['sinkList', 'sourceList', 'streamList', 'cardList']
+        .some(id => document.getElementById(id)?.contains(ae));
+    if (!pendingPlan && dirtySliders === 0 && !document.hidden && !focusInLists) refresh();
   }, 5000);
 }
 
@@ -489,8 +520,8 @@ document.addEventListener('keydown', e => {
     else closeDrawer();
   }
 });
-$('#refreshBtn').addEventListener('click', refresh);
-$('#retryBtn').addEventListener('click', refresh);
+$('#refreshBtn').addEventListener('click', arjManualRefresh);
+$('#retryBtn').addEventListener('click', arjManualRefresh);
 $('#pauseBtn').addEventListener('click', () => {
   paused = !paused;
   $('#pauseBtn').textContent = paused ? 'Resume' : 'Pause';
@@ -533,3 +564,40 @@ $('#saveSettings').addEventListener('click', async () => {
 $('#githubBtn').addEventListener('click', () => api.openGithub());
 window.addEventListener('beforeunload', () => { stopTone(); stopMic(); clearInterval(refreshTimer); });
 init();
+
+/* Back/close law (2026-12-17): report unsaved/running state to the
+   main process, which asks Stay/Exit before the window closes. */
+window.__arjCloseState = () => {
+  const details = [];
+  if (dirtySliders > 0)
+    details.push(dirtySliders + ' volume slider change(s) have not been applied and will be lost.');
+  if (pendingPlan || !$('#modalWrap').hidden)
+    details.push('A previewed audio change has not been applied; exiting discards that preview and changes nothing.');
+  const running = !!micStream || !!toneCtx;
+  if (micStream) details.push('The microphone level test is running and will be stopped. Nothing was recorded.');
+  if (toneCtx) details.push('The speaker test tone is playing and will be stopped.');
+  if ($('#optMotion').checked !== !!settings.reducedMotion ||
+      $('#optMonitors').checked !== !!settings.showMonitorSources ||
+      $('#optAutoRefresh').checked !== !!settings.autoRefresh ||
+      Number($('#optToneVolume').value) !== Number(settings.toneVolumePercent))
+    details.push('Settings changes have not been saved.');
+  return { dirty: details.length > 0 && !running, running, detail: details.join(' ') };
+};
+/* Manual Refresh must not silently drop unapplied slider changes. */
+let arjRefreshDiscardResolve = null;
+function arjConfirmRefreshDiscard() {
+  if (dirtySliders === 0 && !pendingPlan) return Promise.resolve(true);
+  $('#modalTitle').textContent = 'Discard unapplied changes?';
+  $('#modalSummary').textContent = 'Refreshing now discards ' +
+    (dirtySliders > 0 ? dirtySliders + ' unapplied volume slider change(s)' : 'the open preview') + '.';
+  $('#modalDetail').textContent = 'Choose Keep editing to stay with your changes, or Discard and refresh to reload the current audio state. Nothing has been changed on the system yet.';
+  $('#modalCancel').textContent = 'Keep editing';
+  $('#modalConfirm').textContent = 'Discard and refresh';
+  $('#modalWrap').hidden = false;
+  $('#modalCancel').focus();
+  return new Promise(resolve => { arjRefreshDiscardResolve = resolve; });
+}
+async function arjManualRefresh() {
+  if (await arjConfirmRefreshDiscard()) await refresh();
+  else toast('Refresh cancelled. Your unapplied changes are still here.');
+}
