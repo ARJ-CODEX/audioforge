@@ -24,7 +24,7 @@ window.AUDIOFORGE_GUIDE = [
   ['Troubleshooting',
    'If you see "Audio server unavailable", install the PulseAudio utilities package (pulseaudio-utils) so pactl exists, and make sure PipeWire or PulseAudio is running for your user session. If a device is missing, check its card profile in Cards and that it is not muted in hardware. If a preview is refused as stale, refresh and preview again.'],
   ['Platform notes',
-   'AudioForge 1.0.1 is a Linux x86_64 release (AppImage and deb), unsigned. It needs a running PipeWire or PulseAudio user session and pactl on PATH. Bluetooth and USB devices appear as ordinary sinks and sources when the server exposes them.'],
+   'AudioForge 1.0.2 is a Linux x86_64 release (AppImage and deb), unsigned. It needs a running PipeWire or PulseAudio user session and pactl on PATH. Bluetooth and USB devices appear as ordinary sinks and sources when the server exposes them.'],
   ['Pro & Sponsor',
    'This release is fully usable. A Pro tier and sponsorship path are planned architecture only: no checkout and no wallet address exist yet. Only trust Pro or sponsor details published by A.R.J in the project repository.'],
   ['Closing the app',

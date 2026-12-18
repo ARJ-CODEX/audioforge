@@ -70,9 +70,9 @@ All rights reserved.
 
 ## Download
 
-AudioForge 1.0.1 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+AudioForge 1.0.2 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
 A.R.J at https://github.com/ARJ-CODEX/audioforge/releases — download the
-`AudioForge-1.0.1-linux-x86_64.AppImage` or `AudioForge-1.0.1-linux-amd64.deb` asset
+`AudioForge-1.0.2-linux-x86_64.AppImage` or `AudioForge-1.0.2-linux-amd64.deb` asset
 and verify it against the release `SHA256SUMS` file before running.
 
 ## Closing the app

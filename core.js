@@ -305,7 +305,7 @@ function levelFromSamples(samples) {
 /* ---------- Report ---------- */
 function buildReport(snapshot) {
   return {
-    app: 'AudioForge', version: '1.0.1', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
+    app: 'AudioForge', version: '1.0.2', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
     available: !!snapshot.available,
     error: snapshot.error || null,
     server: snapshot.server || null,

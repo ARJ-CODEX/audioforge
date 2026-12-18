@@ -1,6 +1,6 @@
 # AudioForge Guide
 
-Owner: A.R.J. AudioForge 1.0.1 for Linux x86_64 (AppImage and deb,
+Owner: A.R.J. AudioForge 1.0.2 for Linux x86_64 (AppImage and deb,
 unsigned). English (en-US) throughout.
 
 ## Setup
