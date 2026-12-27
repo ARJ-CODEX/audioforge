@@ -1,5 +1,5 @@
 'use strict';
-/* AudioForge UI smoke by A.R.J: renders every view at desktop/tablet/
+/* AudioForge UI smoke — A.R.J: renders every view at desktop/tablet/
    phone sizes with hostile seeded data, checks horizontal overflow
    (including at large font size), preview/confirm/cancel journeys,
    navigation with Back/Close, XSS escaping, reduced motion, the
@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
               !document.querySelector('#micStart').disabled`));
 
   const sizes = [[1180, 860], [860, 900], [700, 900], [420, 850], [360, 740]];
-  const views = ['overview', 'devices', 'streams', 'cards', 'test', 'guide', 'settings', 'pro'];
+  const views = ['overview', 'devices', 'streams', 'cards', 'presets', 'test', 'guide', 'settings', 'pro'];
   for (const [w, h] of sizes) {
     win.setSize(w, h); await waitInnerWidth(w);
     for (const v of views) {
@@ -203,17 +203,81 @@ app.whenReady().then(async () => {
   check('make default applies',
     await js(`document.querySelector('#toast').textContent.includes('Done')`));
 
+  // Balance, port, search controls (paid-feature upgrade).
+  check('balance controls show reported L/R',
+    await js(`document.body.innerText.includes('Balance 70% / 60%') &&
+              !!document.querySelector('#sinkList .balance-controls')`));
+  check('port selector lists unavailable port disabled',
+    await js(`(() => { const sel = document.querySelector('#sinkList .select-controls select');
+      return !!sel && [...sel.options].some(o => o.disabled && o.textContent.includes('unavailable')); })()`));
+  await js(`(() => { const q = document.querySelector('#deviceSearch');
+    q.value = 'suspended'; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await sleep(200);
+  check('device search filters and counts honestly',
+    await js(`document.querySelector('#sinkCount').textContent.includes('1 of 2') &&
+              !document.querySelector('#sinkList').innerText.includes('Built-in Audio Analog Stereo XXX')`));
+  await js(`(() => { const q = document.querySelector('#deviceSearch');
+    q.value = ''; q.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await sleep(200);
+
   // Streams and cards render.
   await js(`document.querySelector('[data-view="streams"]').click()`);
   await sleep(250);
   check('streams render app and media',
     await js(`document.body.innerText.includes('Music Player') &&
               document.body.innerText.includes('Song One')`));
+  check('move-stream selector offers other outputs',
+    await js(`[...document.querySelectorAll('#streamList button')]
+      .some(b => b.textContent.includes('Move stream'))`));
   await js(`document.querySelector('[data-view="cards"]').click()`);
   await sleep(250);
   check('cards render profile and ports',
     await js(`document.body.innerText.includes('Analog Stereo Duplex') &&
               document.body.innerText.includes('Speakers')`));
+
+  // Presets: save current, apply through preview modal, confirm.
+  await js(`document.querySelector('[data-view="presets"]').click()`);
+  await sleep(250);
+  check('presets view explains local storage',
+    await js(`document.body.innerText.includes('stored only on this device')`));
+  await js(`(() => { document.querySelector('#presetName').value = 'Evening';
+    document.querySelector('#presetSave').click(); })()`);
+  await sleep(300);
+  check('preset saved and listed',
+    await js(`document.querySelector('#presetList').innerText.includes('Evening') &&
+              document.querySelector('#presetMsg').textContent.includes('saved')`));
+  await js(`[...document.querySelectorAll('#presetList button')]
+    .find(b => b.textContent.includes('Apply preset')).click()`);
+  await sleep(300);
+  check('preset preview modal shows steps',
+    await js(`!document.querySelector('#modalWrap').hidden &&
+              document.querySelector('#modalSummary').textContent.includes('Apply preset') &&
+              document.querySelector('#modalDetail').textContent.includes('set-sink-volume')`));
+  await js(`document.querySelector('#modalConfirm').click()`);
+  await sleep(350);
+  check('preset confirm applies',
+    await js(`document.querySelector('#toast').textContent.includes('Done')`));
+
+  // A.R.J links: bottom bar visible, drawer set replaces it (one set).
+  check('bottom link bar visible with three circular links',
+    await js(`(() => { const f = document.querySelector('.arj-footer');
+      const r = f.getBoundingClientRect();
+      return getComputedStyle(f).visibility === 'visible' &&
+        f.querySelectorAll('.arj-links a').length === 3 &&
+        Math.abs(r.bottom - innerHeight) < 2 &&
+        f.innerText.includes('© A.R.J'); })()`));
+  await js(`document.querySelector('#hamburger').click()`);
+  await sleep(250);
+  check('drawer open hides bottom bar (exactly one visible set)',
+    await js(`!document.querySelector('#drawer').hidden &&
+              getComputedStyle(document.querySelector('.arj-footer')).visibility === 'hidden' &&
+              document.querySelectorAll('#drawer .arj-links a').length === 3`));
+  await js(`document.querySelector('#drawerClose').click()`);
+  await sleep(200);
+  check('scroll: main scrolls, no touch-action blocker',
+    await js(`(() => { const m = document.querySelector('main');
+      return getComputedStyle(document.body).touchAction !== 'none' &&
+        getComputedStyle(m).touchAction !== 'none'; })()`));
 
   // Speaker test controls exist; tone plays and stops (headless audio may
   // be silent, but the control state machine must work).

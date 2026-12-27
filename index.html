@@ -12,7 +12,7 @@
   <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">☰</button>
   <button id="backBtn" class="btn ghost small" aria-label="Go back to the previous view" disabled>← Back</button>
   <img src="icon-192.png" alt="" class="logo">
-  <div class="titles"><h1>AudioForge</h1><p id="subtitle">Ubuntu audio control by A.R.J</p></div>
+  <div class="titles"><h1>AudioForge</h1><p id="subtitle">Ubuntu audio control</p></div>
   <div class="top-actions">
     <button id="refreshBtn" class="btn ghost">Refresh</button>
     <button id="pauseBtn" class="btn ghost" aria-pressed="false">Pause</button>
@@ -27,11 +27,12 @@
   <button class="nav-item" data-view="devices">Devices</button>
   <button class="nav-item" data-view="streams">App Streams</button>
   <button class="nav-item" data-view="cards">Cards</button>
+  <button class="nav-item" data-view="presets">Presets</button>
   <button class="nav-item" data-view="test">Speaker &amp; Mic Test</button>
   <button class="nav-item" data-view="guide">Guide</button>
   <button class="nav-item" data-view="settings">Settings</button>
   <button class="nav-item" data-view="pro">Pro &amp; Sponsor</button>
-  <p class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span></p>
+  <div class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span><nav class="arj-links" aria-label="A.R.J links"><a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener noreferrer" aria-label="A.R.J on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a href="https://arj-apps.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="A.R.J apps" title="A.R.J apps"><img src="arj-home.webp" alt=""></a><a href="https://arj-donate.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="Support A.R.J" title="Support A.R.J"><img src="arj-donate.webp" alt=""></a></nav><p class="arj-copy">© A.R.J</p></div>
 </nav>
 <div id="scrim" class="scrim" hidden></div>
 
@@ -67,6 +68,8 @@
   </section>
 
   <section id="view-devices" class="view" hidden>
+    <div class="panel search-panel"><label class="search-label">Search devices
+      <input type="search" id="deviceSearch" dir="auto" placeholder="Name, port, state…" aria-label="Search devices"></label></div>
     <div class="panel"><div class="panel-head"><h2>Output devices (sinks)</h2>
       <span class="muted" id="sinkCount"></span></div>
       <div id="sinkList"><p class="muted">Loading…</p></div></div>
@@ -82,6 +85,8 @@
       <span class="muted" id="streamCount"></span></div>
       <p class="muted small">Each playing application appears here as a sink input with its own
         volume and mute. Changes use the same preview-and-confirm flow as devices.</p>
+      <label class="search-label">Search streams
+        <input type="search" id="streamSearch" dir="auto" placeholder="Application or media…" aria-label="Search application streams"></label>
       <div id="streamList"><p class="muted">Loading…</p></div></div>
   </section>
 
@@ -89,8 +94,30 @@
     <div class="panel"><div class="panel-head"><h2>Sound cards</h2>
       <span class="muted" id="cardCount"></span></div>
       <div id="cardList"><p class="muted">Loading…</p></div>
-      <p class="muted small">Card profiles and ports are shown read-only in this release; choose
-        devices and defaults in Devices instead.</p></div>
+      <p class="muted small">Switching a card profile can remove and recreate its devices;
+        AudioForge previews the change first and verifies the result. Ports are switched
+        per device in Devices.</p></div>
+  </section>
+
+  <section id="view-presets" class="view" hidden>
+    <div class="panel"><h2>Presets</h2>
+      <p class="muted small">A preset remembers your default output and input plus every
+        device volume and mute, stored only on this device. Applying a preset previews
+        every change first, verifies each one, and reports any failure honestly.
+        Devices that are not present are named and skipped, never silently ignored.</p>
+      <div class="row-gap wrap">
+        <label class="search-label grow-label">Preset name
+          <input type="text" id="presetName" dir="auto" maxlength="60" placeholder="e.g. Evening headphones" aria-label="Preset name"></label>
+        <button class="btn primary" id="presetSave">Save current state</button>
+      </div>
+      <div class="row-gap wrap">
+        <button class="btn ghost small" id="presetsExport">Export presets (JSON)</button>
+        <button class="btn ghost small" id="presetsImport">Import presets (JSON)</button>
+        <span class="muted" id="presetCount"></span>
+      </div>
+      <p id="presetMsg" role="status"></p>
+      <div id="presetList"><p class="muted">Loading…</p></div>
+    </div>
   </section>
 
   <section id="view-test" class="view" hidden>
@@ -159,6 +186,8 @@
       <button class="btn ghost" id="githubBtn">Open A.R.J on GitHub</button></div>
   </section>
 </main>
+
+<footer class="arj-footer"><nav class="arj-links" aria-label="A.R.J links"><a href="https://github.com/ARJ-CODEX" target="_blank" rel="noopener noreferrer" aria-label="A.R.J on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a href="https://arj-apps.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="A.R.J apps" title="A.R.J apps"><img src="arj-home.webp" alt=""></a><a href="https://arj-donate.pages.dev" target="_blank" rel="noopener noreferrer" aria-label="Support A.R.J" title="Support A.R.J"><img src="arj-donate.webp" alt=""></a></nav><p class="arj-copy">© A.R.J</p></footer>
 
 <div id="modalWrap" class="modal-wrap" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

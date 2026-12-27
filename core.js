@@ -1,5 +1,5 @@
 'use strict';
-/* AudioForge core by A.R.J. Pure parsers, validators, and calculations.
+/* AudioForge core — A.R.J. Pure parsers, validators, and calculations.
    No I/O, no shell, no network access in this module. All pactl output is
    treated as untrusted text: fields are cleaned, capped, and validated
    before they can ever become a command argument. */
@@ -10,7 +10,10 @@ const MAX_CARDS = 64;
 
 function clamp(v, lo, hi) { v = Number(v); if (!Number.isFinite(v)) return lo; return Math.min(hi, Math.max(lo, v)); }
 function cleanText(v, cap = 300) {
-  return String(v == null ? '' : v).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap);
+  const s = String(v == null ? '' : v).replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, cap);
+  // Never leave a lone high surrogate when the cap splits a pair.
+  return /[\uD800-\uDBFF]$/.test(s) ? s.slice(0, -1) : s;
 }
 /* Device names pactl accepts look like
    alsa_output.pci-0000_00_1f.3.analog-stereo or bluez_output.AA_BB.1.
@@ -111,8 +114,31 @@ function parseBlockFields(lines) {
   }
   return { fields, properties };
 }
+/* Device Ports: section. Real pactl ends each line with ", available)",
+   ", not available)" or ", available: yes|no|unknown)" depending on
+   version; all three forms must parse, unknown stays null (honest). */
+function parseDevicePorts(lines) {
+  const ports = [];
+  let truncated = false;
+  let section = null;
+  for (const line of lines) {
+    const top = line.match(/^\t?([A-Za-z][A-Za-z ]{0,40}):\s*(.*)$/);
+    if (top && !/^\s{2,}/.test(line)) { section = top[1].trim(); continue; }
+    if (section !== 'Ports') continue;
+    const m = line.match(/^\s+([A-Za-z0-9._\-:+]+):\s+(.+?)\s*\(type:\s*([^,]+),\s*priority:\s*(\d+),\s*availability group:\s*([^,]+),\s*(available(?::\s*(yes|no|unknown))?|not available)\)/i);
+    if (!m) continue;
+    if (ports.length >= 64) { truncated = true; continue; }
+    ports.push({ name: cleanText(m[1], 120), description: cleanText(m[2], 200),
+      type: cleanText(m[3], 40), priority: Number(m[4]),
+      available: /^not available$/i.test(m[6]) ? false
+        : m[7] == null ? true
+        : /^unknown$/i.test(m[7]) ? null : /^yes$/i.test(m[7]) });
+  }
+  return { ports, truncated };
+}
 function parseDeviceBlock(block, kind, defaultName) {
   const { fields, properties } = parseBlockFields(block.lines);
+  const { ports, truncated: portsTruncated } = parseDevicePorts(block.lines);
   const name = cleanText(fields.Name, 300);
   const volume = parseVolumeLine(fields.Volume || '');
   const spec = parseSampleSpec(fields['Sample Specification'] || '');
@@ -130,6 +156,7 @@ function parseDeviceBlock(block, kind, defaultName) {
     sampleSpec: spec,
     channelMap: cleanText(fields['Channel Map'], 80) || null,
     activePort: cleanText(fields['Active Port'], 120) || null,
+    ports, portsTruncated,
     monitorOf,
     isMonitor: kind === 'source' && (monitorOf != null || /\.monitor$/.test(name)),
     isDefault: !!defaultName && name === defaultName,
@@ -178,29 +205,41 @@ function parseCards(text) {
     const { fields, properties } = parseBlockFields(block.lines);
     const profiles = [];
     const ports = [];
+    let profilesTruncated = false;
+    let portsTruncated = false;
     let section = null;
     for (const line of block.lines) {
       const top = line.match(/^\t?([A-Za-z][A-Za-z ]{0,40}):\s*(.*)$/);
       if (top && !/^\s{2,}/.test(line)) { section = top[1].trim(); continue; }
+      // pactl also reports "available: unknown"; those profiles/ports
+      // exist and must not silently vanish (available: null = unknown).
       if (section === 'Profiles') {
-        const m = line.match(/^\s+([A-Za-z0-9._\-:+]+):\s+(.+?)\s*\(sinks:\s*(\d+),\s*sources:\s*(\d+),\s*priority:\s*(\d+),\s*available:\s*(yes|no)\)/i);
-        if (m && profiles.length < 64) profiles.push({ name: cleanText(m[1], 120),
-          description: cleanText(m[2], 200), sinks: Number(m[3]), sources: Number(m[4]),
-          priority: Number(m[5]), available: /^yes$/i.test(m[6]) });
+        const m = line.match(/^\s+([A-Za-z0-9._\-:+]+):\s+(.+?)\s*\(sinks:\s*(\d+),\s*sources:\s*(\d+),\s*priority:\s*(\d+),\s*available:\s*(yes|no|unknown)\)/i);
+        if (m) {
+          if (profiles.length < 64) profiles.push({ name: cleanText(m[1], 120),
+            description: cleanText(m[2], 200), sinks: Number(m[3]), sources: Number(m[4]),
+            priority: Number(m[5]),
+            available: /^unknown$/i.test(m[6]) ? null : /^yes$/i.test(m[6]) });
+          else profilesTruncated = true;
+        }
       } else if (section === 'Ports') {
-        const m = line.match(/^\s+([A-Za-z0-9._\-:+]+):\s+(.+?)\s*\(type:\s*([^,]+),\s*priority:\s*(\d+),\s*availability group:\s*([^,]+),\s*available:\s*(yes|no)\)/i);
-        if (m && ports.length < 64) ports.push({ name: cleanText(m[1], 120),
-          description: cleanText(m[2], 200), type: cleanText(m[3], 40),
-          priority: Number(m[4]), available: /^yes$/i.test(m[6]) });
+        const m = line.match(/^\s+([A-Za-z0-9._\-:+]+):\s+(.+?)\s*\(type:\s*([^,]+),\s*priority:\s*(\d+),\s*availability group:\s*([^,]+),\s*available:\s*(yes|no|unknown)\)/i);
+        if (m) {
+          if (ports.length < 64) ports.push({ name: cleanText(m[1], 120),
+            description: cleanText(m[2], 200), type: cleanText(m[3], 40),
+            priority: Number(m[4]),
+            available: /^unknown$/i.test(m[6]) ? null : /^yes$/i.test(m[6]) });
+          else portsTruncated = true;
+        }
       }
     }
     const name = cleanText(fields.Name, 300);
     return {
-      index: block.index, name: name || null,
+      index: block.index, name: name || null, controllable: isDeviceName(name),
       description: properties['device.description'] || properties['alsa.card_name'] || name || 'Unnamed card',
       driver: cleanText(fields.Driver, 80) || null,
       activeProfile: cleanText(fields['Active Profile'], 120) || null,
-      profiles, ports,
+      profiles, ports, profilesTruncated, portsTruncated,
       properties: {
         deviceDescription: properties['device.description'] || null,
         deviceBus: properties['device.bus'] || null,
@@ -212,19 +251,50 @@ function parseCards(text) {
 }
 
 /* ---------- Action validation (the plan contract) ---------- */
-const ACTION_TYPES = ['set-volume', 'set-mute', 'set-default'];
-const TARGET_KINDS = ['sink', 'source', 'sink-input'];
+const ACTION_TYPES = ['set-volume', 'set-mute', 'set-default',
+  'set-card-profile', 'set-port', 'move-stream', 'set-balance'];
+const TARGET_KINDS = ['sink', 'source', 'sink-input', 'card'];
+/* Profile/port identifiers from pactl, e.g.
+   output:analog-stereo+input:analog-stereo or analog-output-speaker. */
+const PROFILE_PORT_RE = /^[A-Za-z0-9][A-Za-z0-9._\-:+]{0,119}$/;
+function isProfileOrPort(v) {
+  return typeof v === 'string' && PROFILE_PORT_RE.test(v) && !v.includes('..');
+}
+function isPercent(v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
+}
+/* Strict percent text from a number field: "" and "abc" are invalid,
+   never silently 0 (fake-zero). Returns an integer 0-100 or null. */
+function parsePercentInput(v) {
+  if (typeof v !== 'string' || !/^\d{1,3}$/.test(v.trim())) return null;
+  const n = Number(v.trim());
+  return n <= 100 ? n : null;
+}
 /* Validate a renderer-supplied action request. Returns a normalised action
    or {ok:false,error}. Volume is a whole percent 0-100: over-amplification
    above 100% is refused by design. */
 function validateAction(input) {
-  if (!input || typeof input !== 'object') return { ok: false, error: 'Invalid action.' };
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, error: 'Invalid action.' };
+  }
   const type = input.type;
   const kind = input.kind;
   if (!ACTION_TYPES.includes(type)) return { ok: false, error: 'Unknown action type.' };
   if (!TARGET_KINDS.includes(kind)) return { ok: false, error: 'Unknown target kind.' };
-  if (type === 'set-default' && kind === 'sink-input') {
+  if (type === 'set-default' && !['sink', 'source'].includes(kind)) {
     return { ok: false, error: 'Only a sink or source can become the default device.' };
+  }
+  if (type === 'set-card-profile' && kind !== 'card') {
+    return { ok: false, error: 'Only a sound card has a profile.' };
+  }
+  if (type === 'set-port' && !['sink', 'source'].includes(kind)) {
+    return { ok: false, error: 'Only a sink or source has a selectable port.' };
+  }
+  if (type === 'move-stream' && kind !== 'sink-input') {
+    return { ok: false, error: 'Only an application stream can be moved to another output.' };
+  }
+  if (['set-volume', 'set-mute', 'set-balance'].includes(type) && kind === 'card') {
+    return { ok: false, error: 'A sound card has no volume or mute; use its devices.' };
   }
   let target;
   if (kind === 'sink-input') {
@@ -235,15 +305,32 @@ function validateAction(input) {
     target = { kind, name: input.name };
   }
   if (type === 'set-volume') {
-    const volume = input.volume;
-    if (typeof volume !== 'number' || !Number.isInteger(volume) || volume < 0 || volume > 100) {
+    if (!isPercent(input.volume)) {
       return { ok: false, error: 'Volume must be a whole number between 0 and 100 percent. AudioForge never over-amplifies.' };
     }
-    return { ok: true, action: { type, ...target, volume } };
+    return { ok: true, action: { type, ...target, volume: input.volume } };
+  }
+  if (type === 'set-balance') {
+    if (!isPercent(input.left) || !isPercent(input.right)) {
+      return { ok: false, error: 'Left and right volume must each be a whole number between 0 and 100 percent.' };
+    }
+    return { ok: true, action: { type, ...target, left: input.left, right: input.right } };
   }
   if (type === 'set-mute') {
     if (typeof input.mute !== 'boolean') return { ok: false, error: 'Mute must be true or false.' };
     return { ok: true, action: { type, ...target, mute: input.mute } };
+  }
+  if (type === 'set-card-profile') {
+    if (!isProfileOrPort(input.profile)) return { ok: false, error: 'Invalid card profile.' };
+    return { ok: true, action: { type, ...target, profile: input.profile } };
+  }
+  if (type === 'set-port') {
+    if (!isProfileOrPort(input.port)) return { ok: false, error: 'Invalid device port.' };
+    return { ok: true, action: { type, ...target, port: input.port } };
+  }
+  if (type === 'move-stream') {
+    if (!isDeviceName(input.sinkName)) return { ok: false, error: 'Invalid destination output.' };
+    return { ok: true, action: { type, ...target, sinkName: input.sinkName } };
   }
   return { ok: true, action: { type, ...target } };
 }
@@ -254,17 +341,45 @@ function actionArgs(action) {
     const cmd = { sink: 'set-sink-volume', source: 'set-source-volume', 'sink-input': 'set-sink-input-volume' }[action.kind];
     return [cmd, id, `${action.volume}%`];
   }
+  if (action.type === 'set-balance') {
+    const cmd = { sink: 'set-sink-volume', source: 'set-source-volume', 'sink-input': 'set-sink-input-volume' }[action.kind];
+    return [cmd, id, `${action.left}%`, `${action.right}%`];
+  }
   if (action.type === 'set-mute') {
     const cmd = { sink: 'set-sink-mute', source: 'set-source-mute', 'sink-input': 'set-sink-input-mute' }[action.kind];
     return [cmd, id, action.mute ? '1' : '0'];
   }
+  if (action.type === 'set-card-profile') return ['set-card-profile', action.name, action.profile];
+  if (action.type === 'set-port') {
+    return [action.kind === 'sink' ? 'set-sink-port' : 'set-source-port', action.name, action.port];
+  }
+  if (action.type === 'move-stream') return ['move-sink-input', String(action.index), action.sinkName];
   return [action.kind === 'sink' ? 'set-default-sink' : 'set-default-source', action.name];
 }
 function describeAction(action, label) {
   const who = cleanText(label, 160) || (action.kind === 'sink-input' ? `stream #${action.index}` : action.name);
   if (action.type === 'set-volume') return `Set volume of ${who} to ${action.volume}%`;
+  if (action.type === 'set-balance') return `Set left/right volume of ${who} to ${action.left}% / ${action.right}%`;
   if (action.type === 'set-mute') return `${action.mute ? 'Mute' : 'Unmute'} ${who}`;
+  if (action.type === 'set-card-profile') return `Set profile of ${who} to ${action.profile}`;
+  if (action.type === 'set-port') return `Set port of ${who} to ${action.port}`;
+  if (action.type === 'move-stream') return `Move ${who} to output ${action.sinkName}`;
   return `Make ${who} the default ${action.kind === 'sink' ? 'output (sink)' : 'input (source)'}`;
+}
+/* Left/right percents of a stereo target, or null when not reported as
+   exactly two channels (never invent a balance). */
+function balanceFromChannels(channels) {
+  if (!Array.isArray(channels) || channels.length !== 2) return null;
+  const [l, r] = channels;
+  if (!l || !r || !Number.isFinite(l.percent) || !Number.isFinite(r.percent)) return null;
+  return { left: l.percent, right: r.percent };
+}
+/* Case-insensitive substring search that keeps RTL text intact: no
+   bidi stripping, no transliteration, empty query matches everything. */
+function matchesQuery(haystack, query) {
+  const q = cleanText(query, 120).toLowerCase();
+  if (!q) return true;
+  return String(haystack == null ? '' : haystack).toLowerCase().includes(q);
 }
 
 /* ---------- Settings ---------- */
@@ -302,12 +417,99 @@ function levelFromSamples(samples) {
   return { percent, dbfs: Number.isFinite(dbfs) ? Math.round(dbfs * 10) / 10 : null, peak: Math.round(peak * 1000) / 1000 };
 }
 
+/* ---------- Presets (scenes) ----------
+   A preset remembers default devices plus per-device volume/mute, saved
+   locally. Applying one is a previewed multi-step plan in the engine;
+   nothing here touches the system. Caps keep a hostile import bounded. */
+const MAX_PRESETS = 50;
+const MAX_PRESET_DEVICES = 64;
+function validatePreset(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const name = cleanText(input.name, 60);
+  if (!name) return null;
+  const defaultSink = input.defaultSink == null ? null
+    : isDeviceName(input.defaultSink) ? input.defaultSink : undefined;
+  const defaultSource = input.defaultSource == null ? null
+    : isDeviceName(input.defaultSource) ? input.defaultSource : undefined;
+  if (defaultSink === undefined || defaultSource === undefined) return null;
+  if (!Array.isArray(input.devices) || input.devices.length > MAX_PRESET_DEVICES) return null;
+  const seen = new Set();
+  const devices = [];
+  for (const d of input.devices) {
+    if (!d || typeof d !== 'object' || !['sink', 'source'].includes(d.kind) ||
+        !isDeviceName(d.name) || typeof d.mute !== 'boolean' ||
+        !(d.volumePercent === null || isPercent(d.volumePercent))) return null;
+    const key = d.kind + ':' + d.name;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    devices.push({ kind: d.kind, name: d.name, volumePercent: d.volumePercent, mute: d.mute });
+  }
+  const createdAt = typeof input.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(input.createdAt)) ? new Date(input.createdAt).toISOString() : null;
+  return { name, createdAt, defaultSink, defaultSource, devices };
+}
+function validatePresetList(input) {
+  if (!Array.isArray(input) || input.length > MAX_PRESETS) return null;
+  const seen = new Set();
+  const out = [];
+  for (const item of input) {
+    const preset = validatePreset(item);
+    if (!preset) return null;
+    const key = preset.name.toLowerCase();
+    if (seen.has(key)) return null;
+    seen.add(key);
+    out.push(preset);
+  }
+  return out;
+}
+function presetFromSnapshot(name, snapshot, at = Date.now()) {
+  const controllable = [...(snapshot.sinks || []), ...(snapshot.sources || [])]
+    .filter(d => d.controllable);
+  // Never silently truncate a scene: too many devices is an honest refusal.
+  if (controllable.length > MAX_PRESET_DEVICES) return null;
+  const devices = [];
+  for (const d of controllable) {
+    devices.push({ kind: d.kind, name: d.name,
+      // Over-amplified values are stored capped at what AudioForge may
+      // set (100), never above; unreported volume stays null.
+      volumePercent: d.volumePercent == null ? null : Math.min(100, Math.max(0, d.volumePercent)),
+      mute: !!d.mute });
+  }
+  return validatePreset({ name,
+    createdAt: new Date(at).toISOString(),
+    defaultSink: snapshot.server ? snapshot.server.defaultSink : null,
+    defaultSource: snapshot.server ? snapshot.server.defaultSource : null,
+    devices });
+}
+/* Merge imported presets into existing ones: same name (any case) is
+   replaced by the import, the 50-preset cap is honoured, and counts are
+   reported honestly. Returns null when the import itself is invalid. */
+function mergePresets(existing, imported) {
+  const base = validatePresetList(existing);
+  const incoming = validatePresetList(imported);
+  if (!base || !incoming) return null;
+  const byName = new Map(base.map(p => [p.name.toLowerCase(), p]));
+  let added = 0, replaced = 0, skippedCap = 0;
+  for (const preset of incoming) {
+    const key = preset.name.toLowerCase();
+    if (byName.has(key)) { byName.set(key, preset); replaced++; }
+    else if (byName.size >= MAX_PRESETS) skippedCap++;
+    else { byName.set(key, preset); added++; }
+  }
+  return { presets: [...byName.values()], added, replaced, skippedCap };
+}
+
 /* ---------- Report ---------- */
 function buildReport(snapshot) {
   return {
-    app: 'AudioForge', version: '1.0.2', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
+    app: 'AudioForge', version: '1.0.3', generatedAt: new Date(snapshot.at || Date.now()).toISOString(),
     available: !!snapshot.available,
     error: snapshot.error || null,
+    // Truncation/warning honesty must survive into the export: a capped
+    // list must never read as a complete inventory.
+    warnings: snapshot.warnings || [],
+    truncated: snapshot.truncated || null,
+    totals: snapshot.totals || null,
     server: snapshot.server || null,
     sinks: snapshot.sinks || [], sources: snapshot.sources || [],
     cards: snapshot.cards || [], sinkInputs: snapshot.sinkInputs || [],
@@ -315,7 +517,7 @@ function buildReport(snapshot) {
 }
 function deviceLine(d) {
   return `- ${d.description} [${d.name}] state=${d.state} volume=${d.volumePercent == null ? 'n/a' : d.volumePercent + '%'} ` +
-    `muted=${d.mute ? 'yes' : 'no'} sample=${d.sampleSpec && d.sampleSpec.raw || 'n/a'}${d.isDefault ? ' DEFAULT' : ''}`;
+    `muted=${d.mute ? 'yes' : 'no'} sample=${d.sampleSpec && d.sampleSpec.raw || 'n/a'}${d.activePort ? ' port=' + d.activePort : ''}${d.isDefault ? ' DEFAULT' : ''}`;
 }
 function buildReportText(report) {
   const lines = [`AudioForge audio report`, `Generated: ${report.generatedAt}`, ''];
@@ -324,6 +526,8 @@ function buildReportText(report) {
     return lines.join('\n') + '\n';
   }
   const s = report.server || {};
+  for (const w of report.warnings || []) lines.push(`Warning: ${w}`);
+  if (report.warnings && report.warnings.length) lines.push('');
   lines.push(`Server: ${s.serverName || 'unknown'} ${s.serverVersion || ''}`.trim());
   lines.push(`Default sink: ${s.defaultSink || 'none'}`);
   lines.push(`Default source: ${s.defaultSource || 'none'}`);
@@ -333,7 +537,7 @@ function buildReportText(report) {
   lines.push('', `Input devices (sources): ${report.sources.length}`);
   report.sources.forEach(d => lines.push(deviceLine(d)));
   lines.push('', `Cards: ${report.cards.length}`);
-  report.cards.forEach(c => lines.push(`- ${c.description} [${c.name}] active profile=${c.activeProfile || 'n/a'} profiles=${c.profiles.length} ports=${c.ports.length}`));
+  report.cards.forEach(c => lines.push(`- ${c.description} [${c.name}] active profile=${c.activeProfile || 'n/a'} profiles=${c.profiles.length}${c.profilesTruncated ? ' (truncated)' : ''} ports=${c.ports.length}${c.portsTruncated ? ' (truncated)' : ''}`));
   lines.push('', `Application streams (sink inputs): ${report.sinkInputs.length}`);
   report.sinkInputs.forEach(st => lines.push(
     `- ${st.appName}${st.mediaName ? ' — ' + st.mediaName : ''} [#${st.index}] volume=${st.volumePercent == null ? 'n/a' : st.volumePercent + '%'} muted=${st.mute ? 'yes' : 'no'}`));
@@ -354,6 +558,8 @@ module.exports = {
   parseSampleSpec, formatSampleRate, parseVolumeLine, parsePactlInfo,
   parseSinks, parseSources, parseSinkInputs, parseCards,
   validateAction, actionArgs, describeAction, validateSettings,
+  isProfileOrPort, parsePercentInput, balanceFromChannels, matchesQuery,
+  MAX_PRESETS, validatePreset, validatePresetList, presetFromSnapshot, mergePresets,
   TONE_FREQUENCIES, TONE_MAX_GAIN, validateTone, levelFromSamples,
   buildReport, buildReportText,
 };

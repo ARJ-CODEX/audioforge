@@ -1,5 +1,5 @@
 'use strict';
-/* AudioForge in-app guide by A.R.J. Mirrors GUIDE.md. */
+/* AudioForge in-app guide — A.R.J. Mirrors GUIDE.md. */
 window.AUDIOFORGE_GUIDE = [
   ['What AudioForge does',
    'AudioForge shows and controls your Ubuntu audio through pactl, which drives both PipeWire and PulseAudio: output devices (sinks), input devices (sources), sound cards, per-application streams, volume, mute, default devices, and sample rates. It works fully offline.'],
@@ -10,9 +10,13 @@ window.AUDIOFORGE_GUIDE = [
   ['Devices',
    'The Devices view lists sinks and sources with state, description, sample specification and rate, channel map, active port, volume, and mute. Make default chooses the device new applications use. Monitor sources are loopbacks of an output and are hidden unless enabled in Settings.'],
   ['App streams',
-   'The App Streams view lists each playing application (a sink input) with its media name, target sink, sample rate, volume, and mute. Corked streams are paused by the server.'],
-  ['Cards',
-   'The Cards view shows each sound card, its active profile, available profiles, and ports. Profiles are read-only in this release.'],
+   'The App Streams view lists each playing application (a sink input) with its media name, target sink, sample rate, volume, and mute. Corked streams are paused by the server. A stream can be moved to another output and balanced left/right from the same card.'],
+  ['Cards and profiles',
+   'The Cards view shows each sound card, its active profile, available profiles, and ports. You can switch a card profile with the same preview-and-confirm flow; unavailable profiles cannot be chosen. Switching a profile can remove and recreate that card\'s devices, and AudioForge verifies the new profile by reading it back.'],
+  ['Ports, balance, and moving streams',
+   'Each device with ports (for example speakers versus headphones) has a port selector in Devices; unplugged ports are shown unavailable and cannot be chosen. Stereo devices and streams also have left/right balance controls, each bounded to 0-100%. In App Streams, Move stream sends one application to a different output without changing the default for everything else. Search boxes in Devices and App Streams filter by name, port, state, application, or media, including right-to-left names.'],
+  ['Presets',
+   'Presets remember your default output and input plus every device volume and mute, stored only on this device (up to 50). Save current state captures the setup you have now; Apply preset previews every change, verifies each one, names devices that are not present instead of silently skipping them, and reports any failure. Presets can be exported and imported as JSON; importing replaces a preset with the same name and reports how many were added, replaced, or skipped at the limit.'],
   ['Speaker test',
    'Speaker & Mic Test plays a generated sine tone (220-4000 Hz, left, right, or both channels) for three seconds. Gain is hard-capped at 15% and a Stop button ends it immediately.'],
   ['Microphone test and privacy',
@@ -20,13 +24,13 @@ window.AUDIOFORGE_GUIDE = [
   ['Exporting a report',
    'Export report (text or JSON) on the Overview writes a snapshot of server, devices, cards, and streams to a file you choose. The report is generated in the main process from fresh system data.'],
   ['Data safety',
-   'AudioForge runs pactl with fixed argument arrays, never a shell. Device names that do not match a strict safe pattern are display-only and cannot be controlled. If pactl is missing or the server does not answer, AudioForge fails closed and changes nothing. Settings stay on this device; there is no telemetry and no network access.'],
+   'AudioForge runs pactl with fixed argument arrays, never a shell. Device names that do not match a strict safe pattern are display-only and cannot be controlled. pactl is resolved only from trusted system directories, never through the inherited PATH, and loader variables such as LD_PRELOAD are stripped before it runs. If the target identity changed since the preview, the change is refused, and every applied change is verified by reading the state back. Report exports are written atomically and disclose any truncated lists. If pactl is missing or the server does not answer, AudioForge fails closed and changes nothing. Settings stay on this device; there is no telemetry and no network access.'],
   ['Troubleshooting',
    'If you see "Audio server unavailable", install the PulseAudio utilities package (pulseaudio-utils) so pactl exists, and make sure PipeWire or PulseAudio is running for your user session. If a device is missing, check its card profile in Cards and that it is not muted in hardware. If a preview is refused as stale, refresh and preview again.'],
   ['Platform notes',
-   'AudioForge 1.0.2 is a Linux x86_64 release (AppImage and deb), unsigned. It needs a running PipeWire or PulseAudio user session and pactl on PATH. Bluetooth and USB devices appear as ordinary sinks and sources when the server exposes them.'],
+   'AudioForge 1.0.3 is a Linux x86_64 release (AppImage and deb), unsigned. It needs a running PipeWire or PulseAudio user session and pactl installed in a system directory. Bluetooth and USB devices appear as ordinary sinks and sources when the server exposes them.'],
   ['Pro & Sponsor',
-   'This release is fully usable. A Pro tier and sponsorship path are planned architecture only: no checkout and no wallet address exist yet. Only trust Pro or sponsor details published by A.R.J in the project repository.'],
+   'This release is fully usable. A Pro tier and sponsorship path are planned architecture only: no checkout and no wallet address exist yet. Only trust Pro or sponsor details published in the A.R.J project repository.'],
   ['Closing the app',
    'Closing AudioForge always asks first: choose Stay to keep using the app, or Exit to close it. If something could be lost or interrupted — for example volume sliders you changed but have not applied — manual Refresh also asks before discarding them — the dialog says exactly what will happen before you decide. Stay is the safe default. Cleanup runs only after you confirm Exit, so no helper processes, timers, or half-finished operations are left behind. Moving between views inside the app stays immediate unless unsaved data or a running operation would be affected.'],
 ];

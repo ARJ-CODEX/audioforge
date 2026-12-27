@@ -38,10 +38,23 @@ export function initialState() {
   };
 }
 
-function volumeLine(percent) {
-  const raw = Math.round(65536 * percent / 100);
-  const db = percent === 0 ? '-inf' : (20 * Math.log10(percent / 100)).toFixed(2);
-  return `front-left: ${raw} /  ${percent}% / ${db} dB,   front-right: ${raw} /  ${percent}% / ${db} dB`;
+function volumeLine(percent, rightPercent) {
+  const one = (name, v) => {
+    const raw = Math.round(65536 * v / 100);
+    const db = v === 0 ? '-inf' : (20 * Math.log10(v / 100)).toFixed(2);
+    return `${name}: ${raw} /  ${v}% / ${db} dB`;
+  };
+  return `${one('front-left', percent)},   ${one('front-right', rightPercent == null ? percent : rightPercent)}`;
+}
+function devicePorts(d) {
+  if (d.ports) return d.ports;
+  if (!d.port) return [];
+  // Cache: the offered port list must not rename itself when the active
+  // port changes.
+  d.ports = [{ name: d.port, description: 'Port', type: 'Speaker', available: true },
+    { name: d.port + '-alt', description: 'Alternate Port', type: 'Line', available: true },
+    { name: d.port + '-gone', description: 'Unplugged Port', type: 'Line', available: false }];
+  return d.ports;
 }
 function deviceBlock(kind, d, state) {
   const lines = [
@@ -54,7 +67,7 @@ function deviceBlock(kind, d, state) {
     `\tChannel Map: front-left,front-right`,
     `\tOwner Module: 24`,
     `\tMute: ${d.mute ? 'yes' : 'no'}`,
-    `\tVolume: ${volumeLine(d.volume)}`,
+    `\tVolume: ${volumeLine(d.volume, d.volumeRight)}`,
     `\t        balance 0.00`,
     `\tBase Volume: 65536 / 100% / 0.00 dB`,
   ];
@@ -63,8 +76,13 @@ function deviceBlock(kind, d, state) {
   lines.push(`\tLatency: 0 usec, configured 0 usec`, `\tFlags: HARDWARE DECIBEL_VOLUME LATENCY`,
     `\tProperties:`, `\t\tdevice.description = "${d.description}"`,
     `\t\tdevice.class = "sound"`, `\t\tdevice.bus = "pci"`);
-  if (d.port) lines.push(`\tPorts:`, `\t\t${d.port}: Port (type: Speaker, priority: 10000, availability group: Legacy 1, available)`,
-    `\tActive Port: ${d.port}`);
+  const ports = devicePorts(d);
+  if (ports.length) {
+    lines.push(`\tPorts:`);
+    for (const po of ports) lines.push(
+      `\t\t${po.name}: ${po.description} (type: ${po.type}, priority: 10000, availability group: Legacy 1, ${po.available === false ? 'not available' : po.available === null ? 'available: unknown' : 'available'})`);
+    if (d.port) lines.push(`\tActive Port: ${d.port}`);
+  }
   lines.push(`\tFormats:`, `\t\tpcm`);
   return lines.join('\n');
 }
@@ -99,7 +117,7 @@ function sinkInputBlock(s) {
     `\tFormat: pcm, format.sample_format = "\\"float32le\\""`,
     `\tCorked: ${s.corked ? 'yes' : 'no'}`,
     `\tMute: ${s.mute ? 'yes' : 'no'}`,
-    `\tVolume: ${volumeLine(s.volume)}`,
+    `\tVolume: ${volumeLine(s.volume, s.volumeRight)}`,
     `\t        balance 0.00`,
     `\tBuffer Latency: 50000 usec`,
     `\tSink Latency: 10000 usec`,
@@ -139,7 +157,7 @@ export function createMockPactl(state = initialState()) {
   const fail = err => ({ code: 1, out: '', err, timedOut: false, spawnError: null });
   async function run(args) {
     calls.push([...args]);
-    const [cmd, a, b] = args;
+    const [cmd, a, b, c] = args;
     if (cmd === 'info') return ok(infoText(state));
     if (cmd === 'list' && a === 'sinks') return ok(state.sinks.map(d => deviceBlock('sink', d, state)).join('\n\n') + '\n');
     if (cmd === 'list' && a === 'sources') return ok(state.sources.map(d => deviceBlock('source', d, state)).join('\n\n') + '\n');
@@ -150,7 +168,15 @@ export function createMockPactl(state = initialState()) {
       if (!m) return fail('Invalid volume specification');
       const target = list.find(d => String(d[key]) === String(a));
       if (!target) return fail('No such entity');
-      target.volume = Number(m[1]);
+      if (c != null) {
+        const m2 = /^(\d{1,3})%$/.exec(c);
+        if (!m2) return fail('Invalid volume specification');
+        target.volume = Number(m[1]);
+        target.volumeRight = Number(m2[1]);
+      } else {
+        target.volume = Number(m[1]);
+        delete target.volumeRight;
+      }
       return ok('');
     };
     const setMute = (list, key) => {
@@ -172,6 +198,23 @@ export function createMockPactl(state = initialState()) {
     if (cmd === 'set-default-source') {
       if (!state.sources.some(d => d.name === a)) return fail('No such entity');
       state.defaultSource = a; return ok('');
+    }
+    if (cmd === 'set-card-profile') {
+      const card = state.cards.find(x => x.name === a);
+      if (!card) return fail('No such entity');
+      card.activeProfile = b; return ok('');
+    }
+    if (cmd === 'set-sink-port' || cmd === 'set-source-port') {
+      const list = cmd === 'set-sink-port' ? state.sinks : state.sources;
+      const target = list.find(d => d.name === a);
+      if (!target) return fail('No such entity');
+      target.port = b; return ok('');
+    }
+    if (cmd === 'move-sink-input') {
+      const stream = state.sinkInputs.find(x => String(x.index) === String(a));
+      const sink = state.sinks.find(d => d.name === b);
+      if (!stream || !sink) return fail('No such entity');
+      stream.sink = sink.index; return ok('');
     }
     return fail(`Unknown command: ${args.join(' ')}`);
   }

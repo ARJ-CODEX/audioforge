@@ -2,7 +2,7 @@
 
 FORGE brand. Owner and author: A.R.J. Official GitHub: https://github.com/ARJ-CODEX — repository: https://github.com/ARJ-CODEX/audioforge
 
-AudioForge by A.R.J is an Ubuntu audio control app for PipeWire and
+AudioForge is an Ubuntu audio control app for PipeWire and
 PulseAudio, driven through `pactl`. It shows output devices (sinks),
 input devices (sources), sound cards, and per-application streams, and
 changes volume, mute, and default devices through a preview-and-confirm
@@ -13,8 +13,15 @@ flow. It works fully offline.
 - Sinks and sources with state, description, sample specification and
   sample rate, channel map, active port, volume, and mute.
 - Default sink/source selection; monitor sources hidden unless enabled.
-- Per-application streams (sink inputs) with their own volume and mute.
-- Sound cards with active profile, profiles, and ports (read-only).
+- Per-application streams (sink inputs) with their own volume and mute,
+  left/right balance, and move-to-another-output routing.
+- Sound cards with switchable profiles; per-device port selection
+  (speakers/headphones/line out) with unavailable ports refused.
+- Stereo left/right balance for devices and streams, bounded 0-100%.
+- Presets (scenes): default devices plus every volume/mute, stored
+  locally, applied through one previewed, read-back-verified plan,
+  with JSON export/import and honest partial-failure reporting.
+- Search in Devices and App Streams, including right-to-left names.
 - Every change is previewed first and applied only after confirmation,
   using a single-use, expiring plan token. Volume is bounded to a whole
   0-100%; AudioForge never over-amplifies.
@@ -42,7 +49,9 @@ flow. It works fully offline.
 ## Requirements
 
 - Linux x86_64 with a PipeWire or PulseAudio user session.
-- `pactl` on PATH (the `pulseaudio-utils` package; the deb declares it).
+- `pactl` installed in a system directory (the `pulseaudio-utils`
+  package; the deb declares it). AudioForge never runs a `pactl`
+  found through a user-writable PATH entry.
 
 ## Install
 
@@ -70,9 +79,9 @@ All rights reserved.
 
 ## Download
 
-AudioForge 1.0.2 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+AudioForge 1.0.3 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
 A.R.J at https://github.com/ARJ-CODEX/audioforge/releases — download the
-`AudioForge-1.0.2-linux-x86_64.AppImage` or `AudioForge-1.0.2-linux-amd64.deb` asset
+`AudioForge-1.0.3-linux-x86_64.AppImage` or `AudioForge-1.0.3-linux-amd64.deb` asset
 and verify it against the release `SHA256SUMS` file before running.
 
 ## Closing the app

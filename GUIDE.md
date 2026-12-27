@@ -1,6 +1,6 @@
 # AudioForge Guide
 
-Owner: A.R.J. AudioForge 1.0.2 for Linux x86_64 (AppImage and deb,
+Owner: A.R.J. AudioForge 1.0.3 for Linux x86_64 (AppImage and deb,
 unsigned). English (en-US) throughout.
 
 ## Setup
@@ -34,7 +34,12 @@ that will run. Apply change executes it once; Cancel discards it.
 Volume is bounded to a whole 0-100%; AudioForge never over-amplifies,
 although it reports higher values set by other tools honestly.
 Monitor sources (loopbacks of an output) are hidden unless enabled in
-Settings.
+Settings. Devices with ports (speakers, headphones, line out) have a
+port selector; unplugged ports are shown unavailable and cannot be
+chosen. Stereo devices have left/right balance controls, each bounded
+to 0-100%. The search box filters devices by name, port, or state,
+including right-to-left names. A device whose volume is not reported
+says so instead of showing a guessed 0%.
 
 ## App Streams
 
@@ -46,8 +51,25 @@ flow as devices.
 ## Cards
 
 Sound cards show the active profile, available profiles, and ports.
-Profiles are read-only in this release; choose devices and defaults in
-Devices instead.
+Switch a card profile from the Profile selector with the usual
+preview-and-confirm flow; unavailable profiles cannot be chosen.
+Switching a profile can remove and recreate that card's devices, and
+AudioForge verifies the new profile by reading it back. Ports are
+switched per device in Devices.
+
+## Presets
+
+A preset remembers your default output and input plus every device
+volume and mute, stored only on this device (up to 50 presets). Save
+current state captures the setup you have now under a name you choose.
+Apply preset previews every change first, verifies each one by reading
+the state back, names devices that are not present instead of silently
+skipping them, and reports any failure honestly — a preset that only
+partly applied is never reported as success. If the audio state changed
+since the preview, applying is refused and you preview again. Presets
+export and import as JSON; importing replaces a preset with the same
+name and reports how many were added, replaced, or skipped at the
+limit. Invalid or oversized import files change nothing.
 
 ## Speaker & Mic Test
 
@@ -72,9 +94,14 @@ speaker-test volume cap. Settings are stored only on this device.
 
 AudioForge works fully offline with no telemetry. It runs `pactl` with
 fixed argument arrays, never a shell. Device names outside a strict
-safe pattern are display-only. Changes require a preview plan with a
-single-use, two-minute token; if the current value changed since the
-preview, the change is refused. If `pactl` is missing or the server
+safe pattern are display-only. `pactl` is resolved only from trusted
+system directories, never through the inherited PATH, and loader
+variables such as LD_PRELOAD are stripped before it runs. Changes
+require a preview plan with a single-use, two-minute token; if the
+current value or the target identity changed since the preview, the
+change is refused, and every applied change is verified by reading the
+state back. Report exports are written atomically and disclose any
+truncated lists. If `pactl` is missing or the server
 does not answer, AudioForge fails closed and changes nothing.
 
 ## Troubleshooting
@@ -100,7 +127,7 @@ unsigned; verify `SHA256SUMS` before running.
 
 This release is fully usable. A Pro tier and sponsorship path are
 planned architecture only: no checkout and no wallet address exist yet.
-Only trust Pro or sponsor details published by A.R.J in the project
+Only trust Pro or sponsor details published in the A.R.J project
 repository.
 
 ## Closing the app

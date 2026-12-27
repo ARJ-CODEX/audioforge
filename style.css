@@ -188,3 +188,42 @@ label.block{display:block;margin:12px 0}
 .pill{white-space:normal;overflow-wrap:anywhere;text-align:center}
 .btn{overflow-wrap:anywhere}
 select,input,img,svg,canvas{max-width:100%}
+
+/* A.R.J link icons: drawer set + attached fixed bottom bar. The bar is
+   hidden while the drawer is open so exactly one set is ever visible;
+   main content and toasts clear it so nothing overlaps. */
+.arj-footer{position:fixed;left:0;right:0;bottom:0;z-index:35;
+  background:linear-gradient(180deg,#17171c,#0e0e11);border-top:1px solid var(--line);
+  padding:8px 12px 6px;text-align:center}
+body.drawer-open .arj-footer{visibility:hidden}
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:44px;height:44px;flex:none;border-radius:50%;overflow:hidden;display:flex;
+  align-items:center;justify-content:center;color:#f6d365;
+  background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);
+  box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);
+  transition:transform .18s ease}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links svg{width:24px;height:24px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.arj-copy{margin:4px 0 0;color:var(--muted);font-size:13px}
+.drawer-foot .arj-links{margin:14px 0 2px}
+.drawer-foot .arj-copy{text-align:center}
+main{padding-bottom:128px}
+.toast{bottom:104px}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none}}
+body.reduced-motion .arj-links a{transition:none}
+/* Search, balance, port/profile and preset controls */
+.search-panel{padding:12px 18px}
+.search-label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px;margin-bottom:12px}
+.search-panel .search-label{margin-bottom:0}
+.grow-label{flex:1;min-width:min(260px,100%)}
+.balance-controls,.select-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.balance-controls label,.select-controls label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:14px}
+.balance-controls input[type=number]{width:76px}
+.select-controls select{max-width:min(420px,100%)}
+
+#modalDetail{white-space:pre-wrap}
+.select-controls label{min-width:0;flex:1 1 280px}
+.select-controls select{flex:1;min-width:0;width:100%}
+.balance-controls label{min-width:0}

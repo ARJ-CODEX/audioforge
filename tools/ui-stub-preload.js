@@ -1,5 +1,5 @@
 'use strict';
-/* AudioForge UI-smoke stub preload by A.R.J. Seeded data, including
+/* AudioForge UI-smoke stub preload — A.R.J. Seeded data, including
    hostile strings that must render escaped, never as markup. The stub
    plan flow mirrors the real preview/confirm contract in memory. */
 const { contextBridge } = require('electron');
@@ -13,17 +13,19 @@ const state = {
   defaultSink: SINK, defaultSource: SOURCE,
   sinks: [
     { kind: 'sink', index: 52, name: SINK, controllable: true, description: 'Built-in Audio Analog Stereo ' + LONG,
-      state: 'RUNNING', mute: false, volumePercent: 65, channels: [],
+      state: 'RUNNING', mute: false, volumePercent: 65, latency: '0 usec', driver: 'module-alsa-card.c',
+      channels: [{channel:'front-left',percent:70},{channel:'front-right',percent:60}],
+      ports: [{name:'analog-output-speaker',description:'Speakers '+LONG,type:'Speaker',available:true},{name:'analog-output-headphones',description:'Headphones',type:'Headphones',available:false}],
       sampleSpec: { format: 's16le', channels: 2, sampleRateHz: 48000, raw: 's16le 2ch 48000Hz' },
       channelMap: 'front-left,front-right,' + LONG, activePort: 'analog-output-speaker-' + LONG, isMonitor: false },
     { kind: 'sink', index: 53, name: BT, controllable: true, description: 'Headphones ' + hostile + ' ' + LONG,
-      state: 'SUSPENDED', mute: true, volumePercent: 40, channels: [],
+      state: 'SUSPENDED', mute: true, volumePercent: 40, channels: [{channel:'front-left',percent:40},{channel:'front-right',percent:40}], ports: [],
       sampleSpec: { format: 's16le', channels: 2, sampleRateHz: 44100, raw: 's16le 2ch 44100Hz' },
       channelMap: 'front-left,front-right', activePort: null, isMonitor: false },
   ],
   sources: [
     { kind: 'source', index: 51, name: SOURCE, controllable: true, description: 'Built-in Microphone',
-      state: 'RUNNING', mute: false, volumePercent: 80, channels: [],
+      state: 'RUNNING', mute: false, volumePercent: 80, channels: [{channel:'front-left',percent:80},{channel:'front-right',percent:80}], ports: [{name:'analog-input-internal-mic',description:'Internal Microphone',type:'Mic',available:true}],
       sampleSpec: { format: 's16le', channels: 128, sampleRateHz: 768000, raw: 's16le 128ch 768000Hz' },
       channelMap: 'front-left,front-right', activePort: 'analog-input-internal-mic', isMonitor: false },
     { kind: 'source', index: 52, name: SINK + '.monitor', controllable: true,
@@ -34,11 +36,11 @@ const state = {
   sinkInputs: [
     { kind: 'sink-input', index: 101, controllable: true, appName: 'Music Player ' + hostile + ' ' + LONG,
       mediaName: 'Song One ' + LONG, processId: 123456789, sinkIndex: 52, mute: false, corked: false,
-      volumePercent: 75, channels: [],
+      volumePercent: 75, channels: [{channel:'front-left',percent:75},{channel:'front-right',percent:75}],
       sampleSpec: { format: 'float32le', channels: 2, sampleRateHz: 48000, raw: 'float32le 2ch 48000Hz' } },
   ],
   cards: [
-    { index: 123456, name: 'alsa_card.pci-0000_00_1f.3.' + LONG, description: 'Built-in Audio ' + LONG,
+    { index: 123456, controllable: false, name: 'alsa_card.pci-0000_00_1f.3.' + LONG, description: 'Built-in Audio ' + LONG,
       driver: 'module-alsa-card.c', activeProfile: 'output:analog-stereo+input:analog-stereo+' + LONG,
       profiles: [{ name: 'output:analog-stereo+input:analog-stereo', description: 'Analog Stereo Duplex',
         sinks: 1, sources: 1, priority: 123456789, available: true }],
@@ -56,6 +58,7 @@ function snapshot() {
     cards: state.cards, sinkInputs: state.sinkInputs,
   };
 }
+let presets = [];
 let settings = { reducedMotion: false, showMonitorSources: false, autoRefresh: false, toneVolumePercent: 10 };
 let planSeq = 0;
 const plans = new Map();
@@ -70,6 +73,10 @@ contextBridge.exposeInMainWorld('audioForge', {
     const token = 'a'.repeat(47) + (++planSeq % 10);
     const summary = action.type === 'set-volume' ? `Set volume to ${action.volume}%`
       : action.type === 'set-mute' ? (action.mute ? 'Mute device' : 'Unmute device')
+      : action.type === 'set-balance' ? `Set balance ${action.left}% / ${action.right}%`
+      : action.type === 'set-port' ? `Set port ${action.port}`
+      : action.type === 'set-card-profile' ? `Set profile ${action.profile}`
+      : action.type === 'move-stream' ? `Move stream to ${action.sinkName}`
       : 'Make device the default';
     plans.set(token, action);
     return { ok: true, token, summary, from: 65, command: 'pactl stub-command' };
@@ -78,6 +85,9 @@ contextBridge.exposeInMainWorld('audioForge', {
     const action = plans.get(token);
     if (!action) return { ok: false, error: 'This preview was already used or cancelled.' };
     plans.delete(token);
+    if (action.type === 'apply-preset') {
+      return { ok: true, summary: 'Stub preset applied', snapshot: snapshot() };
+    }
     const list = action.kind === 'sink' ? state.sinks : action.kind === 'source' ? state.sources : state.sinkInputs;
     const target = list.find(d => action.kind === 'sink-input' ? d.index === action.index : d.name === action.name);
     if (target && action.type === 'set-volume') target.volumePercent = action.volume;
@@ -88,5 +98,26 @@ contextBridge.exposeInMainWorld('audioForge', {
   },
   planCancel: async token => ({ ok: plans.delete(token) }),
   exportReport: async () => ({ ok: true, filePath: '/tmp/audioforge-report.txt' }),
-  openGithub: async () => {},
+  openLink: async () => ({ ok: true }),
+  presetsGet: async () => presets,
+  presetSave: async name => {
+    const replaced = presets.some(p => p.name.toLowerCase() === name.toLowerCase());
+    presets = presets.filter(p => p.name.toLowerCase() !== name.toLowerCase());
+    presets.push({ name, createdAt: new Date().toISOString(), defaultSink: state.defaultSink,
+      defaultSource: state.defaultSource,
+      devices: [{ kind: 'sink', name: SINK, volumePercent: 65, mute: false }] });
+    return { ok: true, presets, replaced };
+  },
+  presetDelete: async name => {
+    presets = presets.filter(p => p.name !== name);
+    return { ok: true, presets };
+  },
+  presetPlan: async name => {
+    const token = 'b'.repeat(47) + (++planSeq % 10);
+    plans.set(token, { type: 'apply-preset', name });
+    return { ok: true, token, summary: `Apply preset "${name}" (1 change)`, from: '1 change(s)',
+      command: 'pactl set-sink-volume ' + SINK + ' 65%', detail: 'Stub preset detail.' };
+  },
+  presetsExport: async () => ({ ok: true, filePath: '/tmp/audioforge-presets.json', count: presets.length }),
+  presetsImport: async () => ({ ok: true, presets, added: 0, replaced: 0, skippedCap: 0 }),
 });

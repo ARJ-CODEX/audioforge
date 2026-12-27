@@ -1,3 +1,18 @@
+# AudioForge 1.0.3 — Release Notes
+
+Release date: December 28, 2026
+Owner and author: A.R.J
+
+- Card profile switching, per-device port selection, move-stream routing to another output, and stereo left/right balance, all through the preview-and-confirm flow with read-back verification.
+- Presets (scenes): default devices plus every volume/mute stored locally, applied as one previewed plan with honest partial-failure reporting, with JSON export/import and merge counts.
+- Search in Devices and App Streams, including right-to-left names.
+- Unreported volume is shown as unreported instead of 0%; invalid percent and speaker-test volume input is refused instead of silently corrected.
+- A.R.J link icons in the menu and in a fixed bottom bar above © A.R.J.
+
+Assets: `AudioForge-1.0.3-linux-x86_64.AppImage`, `AudioForge-1.0.3-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
 # AudioForge 1.0.2 — Release Notes
 
 Release date: December 18, 2026

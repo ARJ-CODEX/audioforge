@@ -7,3 +7,5 @@ bin/
 *.AppImage
 *.deb
 *.log
+ui-smoke-overview.png
+icon-contact-sheet.png
